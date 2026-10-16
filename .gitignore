@@ -86,3 +86,10 @@ keystore-passwords.txt
 ProjectSettings/Packages/com.unity.probuilder/Settings.json
 *.blend1
 *.blend1.meta
+
+# AI Director: per-session logs and recordings, the bundled ffmpeg binary (49 MB), Python caches
+/AIDirectorSessions/
+/ControlRoomSessions/
+/Tools/ffmpeg/
+/Builds/
+__pycache__/

@@ -1,0 +1,4 @@
+<!-- Keep the AI Director in stripped (IL2CPP) builds: adapters are found by reflection. -->
+<linker>
+    <assembly fullname="AICameraDirector" preserve="all"/>
+</linker>
