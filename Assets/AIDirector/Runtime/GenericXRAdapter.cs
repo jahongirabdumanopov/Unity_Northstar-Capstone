@@ -12,10 +12,12 @@
 
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Scripting;
 using UnityEngine.XR;
 
 namespace AICameraDirector
 {
+    [Preserve]
     public class GenericXRAdapter : DirectorAdapter
     {
         public override int Priority => 0;

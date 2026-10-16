@@ -60,6 +60,9 @@ namespace AICameraDirector
         public DirectorAdapter Adapter { get; private set; }
         public ShotRig Rig { get; private set; }
         public DirectorStreamer Streamer { get; private set; }
+        public DirectorWebServer WebServer { get; private set; }
+        /// <summary>Running inside a standalone headset build: no ffmpeg, no desktop HUD, render only for viewers.</summary>
+        public bool DeviceMode => Application.isMobilePlatform;
         public DirectorModel Model { get; private set; }
         public DirectorLog Log { get; private set; }
         public DirectorFrame Frame { get; } = new();
@@ -103,7 +106,20 @@ namespace AICameraDirector
 
             var settings = StreamSettings.Load();
             Rig = gameObject.AddComponent<ShotRig>();
-            Rig.Initialise(adapter, new Vector2Int(Mathf.Max(320, settings.width), Mathf.Max(180, settings.height)));
+            var resolution = DeviceMode ? new Vector2Int(960, 540) : new Vector2Int(Mathf.Max(320, settings.width), Mathf.Max(180, settings.height));
+            Rig.Initialise(adapter, resolution);
+            if (DeviceMode)
+            {
+                // The headset's GPU is busy rendering the game: no preview monitors, and the program camera renders at a
+                // capped rate and only while a viewer is connected.
+                Rig.RenderPreviews = false;
+                Rig.ProgramMaxFps = 24;
+                m_showHud = false;
+                m_showProgramOnScreen = false;
+            }
+
+            WebServer = gameObject.AddComponent<DirectorWebServer>();
+            WebServer.Initialise(this);
 
             Streamer = gameObject.AddComponent<DirectorStreamer>();
             Streamer.Settings = settings;
@@ -238,6 +254,7 @@ namespace AICameraDirector
                 Debug.LogException(e);
             }
 
+            if (DeviceMode) Rig.ProgramActive = WebServer.StreamClients > 0 || Streamer.IsRunning;
             Rig.Tick(Frame, dt);
 
             var now = Time.unscaledTime;

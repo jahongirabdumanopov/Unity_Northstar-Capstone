@@ -23,13 +23,21 @@ using System.Linq;
 using System.Reflection;
 using AICameraDirector;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace NorthStar.ControlRoom
 {
+    [Preserve] // found by reflection at start-up; keep it in stripped (IL2CPP) headset builds
     public class NorthStarDirectorAdapter : DirectorAdapter
     {
         public override int Priority => 100;
         public override string GameName => "NorthStar";
+        /// <summary>
+        /// We have no Windows PC for Quest Link, so the director runs inside the Quest build as well: it directs and
+        /// serves the program feed to browsers (Mac over USB, or anything on the same Wi-Fi). It renders only while
+        /// someone is watching, so it costs nothing otherwise.
+        /// </summary>
+        public override bool RunOnDevice => true;
 
         [Tooltip("Turn off the Task 1 rig's program camera (the AI Director owns the screen now).")]
         [SerializeField] private bool m_disableLegacyProgram = true;

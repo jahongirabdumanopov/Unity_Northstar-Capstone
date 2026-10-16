@@ -895,7 +895,7 @@ GameObject:
   - component: {fileID: 5853866968064718514}
   m_Layer: 3
   m_Name: PlayerModelWithBodyTrackingV2
-  m_TagString: Untagged
+  m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -992,7 +992,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -9087668981367372790, guid: e157cf0cae266bb4c882355c89177168,
         type: 3}
-      propertyPath: m_Materials.Array.data[0]
+      propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 74313f70cc58c9f4b85f28ae6999545b, type: 2}
     - target: {fileID: -8842233255325202030, guid: e157cf0cae266bb4c882355c89177168,
@@ -1722,7 +1722,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -1336929988884374168, guid: e157cf0cae266bb4c882355c89177168,
         type: 3}
-      propertyPath: m_Materials.Array.data[0]
+      propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 74313f70cc58c9f4b85f28ae6999545b, type: 2}
     - target: {fileID: -1079578915003956646, guid: e157cf0cae266bb4c882355c89177168,

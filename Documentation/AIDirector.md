@@ -8,7 +8,26 @@ The director is a separate, game-agnostic package (`Assets/AIDirector/`, see its
 to it by one class, `Assets/NorthStar/Scripts/ControlRoom/NorthStarDirectorAdapter.cs`. The same package also runs
 on any other Unity VR game through its generic XR adapter.
 
-## Run it
+## Run it on the Quest (no PC needed)
+
+Everything runs inside the headset: the game, the AI director, and the stream server. A Mac, laptop or phone only
+watches.
+
+1. Plug the Quest in over USB (developer mode on, USB debugging allowed in the headset).
+2. Unity: **Window → AI Director → Quest → Build and Run on Headset (USB)**. This builds the APK, installs it and launches it.
+3. Watch on the Mac: **Window → AI Director → Quest → Watch Stream (USB)**. This runs `adb forward tcp:8090 tcp:8090` and
+   opens `http://localhost:8090/`. On the page you see the AI-directed feed, which camera is live and why, and what
+   the AI is reading. Buttons 1–4 (or keys 1–4) take a shot, and the AI learns from it. "Let the AI direct" hands back
+   control.
+4. Over Wi-Fi: **Quest → Show Wi-Fi Viewer Address** gives `http://<headset-ip>:8090/` for any device on the same network.
+   The feed is also plain MJPEG at `/stream.mjpg`, so OBS (Media Source), VLC or ffmpeg can pull it.
+
+On the headset the director runs in a light mode: no preview monitors, and the program camera renders at
+960×540, up to 24 fps, only while at least one viewer is connected. JPEG encoding runs on a worker thread. When nobody
+is watching it costs only a few raycasts per tick. It also switches off the Task 1 rig's 13 monitor cameras, which
+saves GPU time compared with the previous build.
+
+## Run it in the Unity editor
 
 1. Open `Assets/NorthStar/Scenes/#GameplayBeats/FreeSailing.unity` (or `Launch.unity`) and press **Play**
    (Quest over Link on Windows, or the Meta XR Simulator; on a Mac without either, the director still runs but the

@@ -18,6 +18,12 @@ namespace AICameraDirector
 
         public virtual string GameName => GetType().Name;
 
+        /// <summary>
+        /// Start the director inside standalone headset builds too (it then serves the feed to browsers over USB/Wi-Fi
+        /// and renders only while someone watches). Off by default; PlayerPrefs "AIDirector.EnableOnDevice" = 1 also enables it.
+        /// </summary>
+        public virtual bool RunOnDevice => false;
+
         /// <summary>Called once before the adapter is added; return false if this game is not the one you support.</summary>
         public virtual bool CanAttach() => true;
 
@@ -50,7 +56,9 @@ namespace AICameraDirector
 
         // ---------------------------------------------------------------- discovery
 
-        public static Type FindBestAdapterType(out string log)
+        public static Type FindBestAdapterType(out string log) => FindBestAdapterType(out log, out _);
+
+        public static Type FindBestAdapterType(out string log, out bool runOnDevice)
         {
             var candidates = new List<(Type type, int priority)>();
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -74,6 +82,7 @@ namespace AICameraDirector
             {
                 Type best = null;
                 var bestPriority = int.MinValue;
+                runOnDevice = false;
                 var lines = new List<string>();
                 foreach (var (type, _) in candidates)
                 {
@@ -86,6 +95,7 @@ namespace AICameraDirector
                     {
                         best = type;
                         bestPriority = adapter.Priority;
+                        runOnDevice = adapter.RunOnDevice;
                     }
                     DestroyImmediate(adapter);
                 }

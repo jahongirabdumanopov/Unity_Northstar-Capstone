@@ -105,6 +105,14 @@ namespace AICameraDirector
         public bool IsBlending => m_blendFrom != null;
         public bool RenderPreviews { get => m_renderPreviews; set => m_renderPreviews = value; }
 
+        /// <summary>False = the program camera does not render at all (on the headset: nobody is watching).</summary>
+        public bool ProgramActive { get; set; } = true;
+        /// <summary>Cap on how often the program camera renders (0 = every frame). Used on the headset to save GPU.</summary>
+        public float ProgramMaxFps { get; set; }
+        /// <summary>Time.frameCount of the last frame the program camera rendered.</summary>
+        public int ProgramRenderedFrame { get; private set; } = -1;
+        private float m_nextProgramRender;
+
         public void Initialise(DirectorAdapter adapter, Vector2Int programResolution)
         {
             m_adapter = adapter;
@@ -199,7 +207,12 @@ namespace AICameraDirector
             m_programRotation = rotation;
             m_program.transform.SetPositionAndRotation(position, rotation);
             m_program.fieldOfView = fov;
-            m_program.enabled = true;
+
+            var now = Time.unscaledTime;
+            var due = ProgramActive && (ProgramMaxFps <= 0 || now >= m_nextProgramRender);
+            if (due && ProgramMaxFps > 0) m_nextProgramRender = Mathf.Max(m_nextProgramRender + 1f / ProgramMaxFps, now - 0.5f / ProgramMaxFps);
+            m_program.enabled = due;
+            if (due) ProgramRenderedFrame = Time.frameCount;
         }
 
         /// <summary>Just before cameras render, map poses from simulation space into render space (adapter hook).</summary>

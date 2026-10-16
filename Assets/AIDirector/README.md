@@ -88,6 +88,22 @@ game; a video thread feeds ffmpeg raw frames at a fixed rate (repeating the last
 stream rate). An `OnAudioFilterRead` tap on the AudioListener sends the game's final mix to ffmpeg over a local TCP
 socket. Both threads run on the wall clock, so sound and picture stay in sync even when the frame rate fluctuates.
 
+## On a standalone headset (Quest)
+
+If the game's adapter sets `RunOnDevice` (NorthStar does), the director also runs inside the Android build. There is
+no ffmpeg on the headset, so `DirectorWebServer` serves the program feed instead:
+
+| URL | |
+|---|---|
+| `http://<host>:8090/` | Viewer and control page: live feed, current shot and reason, signals, shot buttons |
+| `/stream.mjpg` | MJPEG feed (browser, OBS Media Source, VLC, `ffmpeg -i`) |
+| `/snapshot.jpg`, `/status` | Latest frame, JSON state |
+| `/select?shot=0..3`, `/auto` | Operator control (the AI learns from it) |
+
+Over USB, **Window → AI Director → Quest → Watch Stream (USB)** runs `adb forward tcp:8090 tcp:8090` and opens the
+page. **Build and Run on Headset (USB)** builds and installs the game. On the headset the program camera renders at
+960×540, up to 24 fps, only while a viewer is connected. The same server also runs in the editor.
+
 ## The AI
 
 **Model** (`DirectorModel.cs`): multinomial logistic regression over the four shots. 36 shot×signal weights say which
