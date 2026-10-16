@@ -25,6 +25,9 @@ namespace NorthStar.ControlRoom
         [SerializeField] private bool m_udpCommandsEnabled = true;
         [SerializeField] private int m_udpCommandPort = 9051;
 
+        /// <summary>The AI Director turns this off so the number keys only drive one director.</summary>
+        public bool KeyboardEnabled { get => m_keyboardEnabled; set => m_keyboardEnabled = value; }
+
         private readonly ConcurrentQueue<string> m_commands = new();
         private UdpClient m_listener;
         private Thread m_thread;

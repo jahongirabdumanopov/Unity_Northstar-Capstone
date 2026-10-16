@@ -119,6 +119,11 @@ namespace NorthStar.ControlRoom
         public Camera ProgramCamera => m_programCamera;
         public bool IsBlending => m_blendFrom != null;
 
+        /// <summary>False when another director (the AI Director) owns the screen: the program camera stops rendering.</summary>
+        public bool ProgramOutputEnabled { get; set; } = true;
+        /// <summary>False to stop rendering the monitor cameras. Per-view telemetry (visibility, distance) is still computed.</summary>
+        public bool MonitorsEnabled { get; set; } = true;
+
         /// <summary>(previous id, new id, transition)</summary>
         public event Action<string, string, TransitionKind> ProgramChanged;
 
@@ -268,7 +273,7 @@ namespace NorthStar.ControlRoom
 
                 // Staggered monitor rendering keeps 13+ extra cameras affordable.
                 var due = Time.unscaledTime >= view.NextRenderTime;
-                view.Camera.enabled = due;
+                view.Camera.enabled = due && MonitorsEnabled;
                 if (due) view.NextRenderTime = Time.unscaledTime + 1f / Mathf.Max(1f, m_monitorFps) + view.Phase * 0.001f;
             }
 
@@ -277,7 +282,9 @@ namespace NorthStar.ControlRoom
 
         private void UpdateProgramCamera()
         {
-            if (ProgramView == null || m_programCamera == null) return;
+            if (m_programCamera == null) return;
+            m_programCamera.enabled = ProgramOutputEnabled;
+            if (ProgramView == null || !ProgramOutputEnabled) return;
 
             var target = ProgramView.Camera;
             var position = ProgramView.Position;

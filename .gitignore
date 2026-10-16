@@ -89,3 +89,8 @@ ProjectSettings/Packages/com.unity.probuilder/Settings.json
 
 # Assignment 3 control room session recordings
 /ControlRoomSessions/
+
+# AI Director: per-session logs and recordings, and the bundled ffmpeg binary (49 MB; see Assets/AIDirector/README.md)
+/AIDirectorSessions/
+/Tools/ffmpeg/
+__pycache__/
