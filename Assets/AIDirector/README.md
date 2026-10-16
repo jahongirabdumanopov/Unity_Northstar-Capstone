@@ -1,6 +1,6 @@
 # AI Camera Director
 
-A drop-in Unity package that gives a VR game **four extra spectator cameras** and an **AI that decides which one the
+A drop-in Unity package that gives a VR game **five extra spectator cameras** and an **AI that decides which one the
 audience sees**, then **streams the result live** (YouTube, Twitch, any RTMP server) or records it to MP4.
 The player's headset view is never touched: the director only controls the spectator feed.
 
@@ -13,9 +13,9 @@ The player's headset view is never touched: the director only controls the spect
                     │
        ┌────────────┴─────────────┐
        ▼                          ▼
-  ShotRig: 4 cameras         DirectorModel: softmax scorer
+  ShotRig: 5 cameras         DirectorModel: softmax scorer
   Wide · Over-Shoulder ·     score = W·[1, signals] + v·[can see player, can see hands, framing]
-  Close-Up · Cinematic       starts from cinematography rules, learns from a human operator
+  Close-Up · Cinematic · POV starts from cinematography rules, learns from a human operator
   + view-quality checks              │
        │                             ▼
        │                     AIDirector: pacing rules (min/max shot length, hysteresis, variety,
@@ -61,7 +61,7 @@ Game view (click it first so it has keyboard focus):
 
 | Key | Action |
 |---|---|
-| `1` `2` `3` `4` | Operator takes Wide / Over-Shoulder / Close-Up / Cinematic (the AI learns from it) |
+| `1` `2` `3` `4` `5` | Operator takes Wide / Over-Shoulder / Close-Up / Cinematic / POV (the AI learns from it) |
 | `0` or `A` | Give control back to the AI (also automatic after 15 s without operator input) |
 | `R` | Start / stop streaming (or recording) |
 | `H` | Hide / show the HUD (the stream never contains the HUD) |
@@ -98,7 +98,8 @@ no ffmpeg on the headset, so `DirectorWebServer` serves the program feed instead
 | `http://<host>:8090/` | Viewer and control page: live feed, current shot and reason, signals, shot buttons |
 | `/stream.mjpg` | MJPEG feed (browser, OBS Media Source, VLC, `ffmpeg -i`) |
 | `/snapshot.jpg`, `/status` | Latest frame, JSON state |
-| `/select?shot=0..3`, `/auto` | Operator control (the AI learns from it) |
+| `/select?shot=0..4`, `/auto` | Operator control (the AI learns from it) |
+| `/audio.pcm` | The game audio (16-bit PCM). The viewer page plays it when "Sound on" is pressed |
 
 On the headset, a popup in front of the player shows `http://<headset Wi-Fi IP>:8090` for 40 s after start-up
 (hold the left thumbstick button to show it again). It is on a layer the spectator cameras never render.
@@ -108,7 +109,7 @@ page. **Build and Run on Headset (USB)** builds and installs the game. On the he
 
 ## The AI
 
-**Model** (`DirectorModel.cs`): multinomial logistic regression over the four shots. 36 shot×signal weights say which
+**Model** (`DirectorModel.cs`): multinomial logistic regression over the five shots. 45 shot×signal weights say which
 shot suits which situation; 3 shared weights reward cameras that can see the player and the hands and frame them well.
 
 **Hybrid learning**:
@@ -143,7 +144,7 @@ lengths, screen time per shot, how often the player was hidden, cut reasons, and
 | `Runtime/DirectorAdapter.cs` | The game interface + adapter discovery |
 | `Runtime/GenericXRAdapter.cs` | Works with any Unity XR game |
 | `Runtime/DirectorTypes.cs` | Shots, signals, DirectorFrame |
-| `Runtime/ShotRig.cs` | The four cameras, view-quality checks, program output |
+| `Runtime/ShotRig.cs` | The five cameras (incl. POV), view-quality checks, program output |
 | `Runtime/DirectorModel.cs` | Learned scorer + prior + SGD + JSON |
 | `Runtime/AIDirector.cs` | Decision loop, pacing, operator override, logging, keys |
 | `Runtime/DirectorHud.cs` | Program feed on the desktop + operator HUD |

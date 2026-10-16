@@ -11,4 +11,14 @@ namespace AICameraDirector
         public DirectorStreamer Streamer;
         private void OnAudioFilterRead(float[] data, int channels) => Streamer?.PushAudio(data, channels);
     }
+
+    /// <summary>
+    /// Sits on the AudioListener while someone is listening on the viewer page and forwards the final game mix to the
+    /// web server. It only reads the buffer; the game's own audio is unchanged.
+    /// </summary>
+    public class DirectorWebAudioTap : MonoBehaviour
+    {
+        public DirectorWebServer Server;
+        private void OnAudioFilterRead(float[] data, int channels) => Server?.PushAudio(data, channels);
+    }
 }

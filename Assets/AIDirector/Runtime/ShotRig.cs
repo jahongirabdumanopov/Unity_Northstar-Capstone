@@ -1,4 +1,4 @@
-// AI Director - the four spectator cameras and the program output.
+// AI Director - the five spectator cameras and the program output.
 //
 // Each shot is an ordinary (non-XR) Unity camera that never renders into the headset. It renders a small preview
 // into its own RenderTexture a few times per second (for the operator HUD). A separate "program" camera copies the
@@ -27,6 +27,8 @@ namespace AICameraDirector
         public Vector3 Offset;
         [Tooltip("Exponential smoothing of the camera move (1/s). 0 = locked.")]
         public float Smoothing = 3;
+        [Tooltip("Camera rotation smoothing (1/s). Negative = same as Smoothing. POV uses a stronger value to steady head shake.")]
+        public float RotationSmoothing = -1;
         [Tooltip("Cinematic only: orbit speed in degrees per second.")]
         public float OrbitSpeed = 7;
         [Tooltip("Cinematic only: 0 = orbit the player, 1 = orbit the anchor (vehicle).")]
@@ -47,6 +49,9 @@ namespace AICameraDirector
             new ShotProfile(ShotId.CloseUp, 45, new Vector3(0.45f, 0.3f, 0.75f), 4f),
             // Cinematic: x = radius (m), y = min height, z = max height above the head.
             new ShotProfile(ShotId.Cinematic, 50, new Vector3(4.5f, 0.3f, 2.5f), 2f),
+            // POV: metres from the head in the head's yaw frame (right, up, forward). The eye position follows the head
+            // tightly; the view direction is steadied (roll removed, rotation smoothed) so it is watchable on a screen.
+            new ShotProfile(ShotId.Pov, 82, new Vector3(0f, 0.03f, 0.1f), 30f) { RotationSmoothing = 7f },
         };
     }
 
@@ -76,6 +81,11 @@ namespace AICameraDirector
     {
         /// <summary>Layer for things only the player should see (the address popup). Spectator cameras never render it.</summary>
         public const int PopupLayer = 31;
+        /// <summary>
+        /// Layer for things only spectators should see (e.g. the player's own head, which the game hides from the player).
+        /// The adapter keeps it out of the player's camera; every spectator shot renders it except POV, which sits inside it.
+        /// </summary>
+        public const int SpectatorLayer = 30;
 
         [Header("Program output")]
         [SerializeField] private Vector2Int m_programResolution = new(1280, 720);
@@ -126,7 +136,7 @@ namespace AICameraDirector
             foreach (var profile in m_profiles)
             {
                 var shot = new ShotCamera { Profile = profile };
-                shot.Camera = CreateCamera("Shot_" + profile.Shot.Key());
+                shot.Camera = CreateCamera("Shot_" + profile.Shot.Key(), profile.Shot);
                 shot.Camera.fieldOfView = profile.FieldOfView;
                 shot.Preview = CreateTexture("Preview_" + profile.Shot.Key(), m_previewResolution);
                 shot.Camera.targetTexture = shot.Preview;
@@ -135,7 +145,7 @@ namespace AICameraDirector
             }
 
             m_programTexture = CreateTexture("AIDirector_Program", m_programResolution);
-            m_program = CreateCamera("Program");
+            m_program = CreateCamera("Program", null);
             m_program.targetTexture = m_programTexture;
             m_program.depth = 100;
             m_live = m_shots[(int)ShotId.Wide];
@@ -205,6 +215,12 @@ namespace AICameraDirector
                 fov = Mathf.Lerp(m_blendFrom.Profile.FieldOfView, fov, eased);
                 if (t >= 1f) m_blendFrom = null;
             }
+
+            // The program camera must draw what the live shot draws (POV hides the player's head; during a blend from or
+            // to POV, hide it too so the camera is never inside the head).
+            var mask = m_live.Camera.cullingMask;
+            if (m_blendFrom != null) mask &= m_blendFrom.Camera.cullingMask;
+            m_program.cullingMask = mask;
 
             m_programPosition = position;
             m_programRotation = rotation;
@@ -278,6 +294,15 @@ namespace AICameraDirector
                     break;
                 }
 
+                case ShotId.Pov:
+                {
+                    // The player's eyes. Level the horizon (no head roll) but keep where they look.
+                    position = head + headYaw * p.Offset;
+                    var forward = f.HeadRotation * Vector3.forward;
+                    rotation = forward.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(forward, Vector3.up) : headYaw;
+                    break;
+                }
+
                 case ShotId.Cinematic:
                 default:
                 {
@@ -295,6 +320,7 @@ namespace AICameraDirector
         private static void ApplySmoothing(ShotCamera shot, Vector3 position, Quaternion rotation, float dt)
         {
             var rate = shot.Profile.Smoothing;
+            var rotationRate = shot.Profile.RotationSmoothing >= 0 ? shot.Profile.RotationSmoothing : rate;
             // Snap instead of gliding across the world after a teleport or level load.
             if (!shot.HasPose || rate <= 0 || dt <= 0 || (shot.Position - position).sqrMagnitude > 400f)
             {
@@ -303,9 +329,8 @@ namespace AICameraDirector
                 shot.HasPose = true;
                 return;
             }
-            var k = 1f - Mathf.Exp(-rate * dt);
-            shot.Position = Vector3.Lerp(shot.Position, position, k);
-            shot.Rotation = Quaternion.Slerp(shot.Rotation, rotation, k);
+            shot.Position = Vector3.Lerp(shot.Position, position, 1f - Mathf.Exp(-rate * dt));
+            shot.Rotation = Quaternion.Slerp(shot.Rotation, rotation, 1f - Mathf.Exp(-rotationRate * dt));
         }
 
         /// <summary>Keep player-relative cameras on the near side of walls, sails and furniture.</summary>
@@ -322,6 +347,15 @@ namespace AICameraDirector
         private void Measure(ShotCamera shot, DirectorFrame f, float dt)
         {
             var head = f.HeadPosition;
+            if (shot.Id == ShotId.Pov)
+            {
+                // Looking out of the player's head: never occluded, the hands are what the player sees, and it is framed by definition.
+                shot.SubjectVisible = true;
+                shot.FocusVisible = f.HasFocus;
+                shot.OccludedSeconds = 0;
+                shot.Framing = 0.7f;
+                return;
+            }
             shot.SubjectVisible = !Physics.Linecast(shot.Position, head, m_occlusionMask, QueryTriggerInteraction.Ignore);
             shot.FocusVisible = f.HasFocus && !Physics.Linecast(shot.Position, f.Focus, m_occlusionMask, QueryTriggerInteraction.Ignore);
             shot.OccludedSeconds = shot.SubjectVisible ? 0 : shot.OccludedSeconds + dt;
@@ -343,7 +377,7 @@ namespace AICameraDirector
 
         // ---------------------------------------------------------------- camera creation
 
-        private Camera CreateCamera(string name)
+        private Camera CreateCamera(string name, ShotId? shot)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
@@ -367,6 +401,9 @@ namespace AICameraDirector
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
 #endif
             camera.cullingMask &= ~(1 << PopupLayer);
+            // The player's head is drawn for every spectator camera except the one that looks out of it.
+            if (shot == ShotId.Pov) camera.cullingMask &= ~(1 << SpectatorLayer);
+            else camera.cullingMask |= 1 << SpectatorLayer;
             camera.enabled = false;
             return camera;
         }

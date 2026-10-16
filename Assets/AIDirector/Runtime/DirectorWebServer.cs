@@ -6,8 +6,10 @@
 //   GET /              viewer page: the live program feed, the AI's current shot and reasoning, shot buttons
 //   GET /stream.mjpg   the program feed as MJPEG (plays in any browser <img>, VLC, OBS media source, or ffmpeg -i)
 //   GET /snapshot.jpg  the latest frame
+//   GET /audio.pcm     the game's audio mix (16-bit little-endian PCM, rate/channels in X-Sample-Rate / X-Channels headers);
+//                      the viewer page plays it through WebAudio when the viewer presses "Sound on"
 //   GET /status        JSON: live shot, mode, reason, probabilities, signals
-//   GET /select?shot=N operator takes shot N (0-3) - the AI learns from it      GET /auto   hand control back
+//   GET /select?shot=N operator takes shot N (0-4) - the AI learns from it      GET /auto   hand control back
 //
 // Quest over USB:  adb forward tcp:8090 tcp:8090  then open http://localhost:8090  (Window > AI Director > Quest >
 // Watch Stream does both).  Same Wi-Fi:  http://<headset IP>:8090
@@ -50,6 +52,17 @@ namespace AICameraDirector
         private volatile string m_statusJson = "{}";
         private float m_nextStatus;
 
+        // Game audio for viewers who switched sound on. A ring buffer written on Unity's audio thread (no allocation) and
+        // read by each audio client thread. The audio tap is only attached to the AudioListener while someone listens.
+        private const int AudioRingBytes = 1 << 20; // ~5.5 s of 48 kHz stereo 16-bit
+        private readonly byte[] m_audioRing = new byte[AudioRingBytes];
+        private readonly object m_audioLock = new();
+        private long m_audioWritten;
+        private int m_audioClients;
+        private volatile int m_audioRate = 48000, m_audioChannels = 2;
+        private DirectorWebAudioTap m_audioTap;
+        private float m_nextAudioCheck, m_audioIdleSince;
+
         // Latest JPEG, shared with client threads.
         private readonly object m_frameLock = new();
         private byte[] m_jpeg;
@@ -86,8 +99,10 @@ namespace AICameraDirector
         private void OnDestroy()
         {
             m_running = false;
+            RemoveAudioTap();
             try { m_listener?.Stop(); } catch { /* ignore */ }
             lock (m_frameLock) Monitor.PulseAll(m_frameLock);
+            lock (m_audioLock) Monitor.PulseAll(m_audioLock);
         }
 
         // ---------------------------------------------------------------- main thread
@@ -95,9 +110,68 @@ namespace AICameraDirector
         private void Update()
         {
             while (m_commands.TryDequeue(out var command)) Execute(command);
+            ManageAudioTap();
             if (m_director == null || Time.unscaledTime < m_nextStatus) return;
             m_nextStatus = Time.unscaledTime + 0.25f;
             m_statusJson = BuildStatus();
+        }
+
+        private void ManageAudioTap()
+        {
+            var now = Time.unscaledTime;
+            if (now < m_nextAudioCheck) return;
+            m_nextAudioCheck = now + 1.5f;
+
+            var listening = Volatile.Read(ref m_audioClients) > 0;
+            if (listening)
+            {
+                m_audioIdleSince = now;
+                var listener = FindAnyObjectByType<AudioListener>();
+                if (listener == null) return;
+                if (m_audioTap != null && m_audioTap.gameObject == listener.gameObject) return;
+                RemoveAudioTap();
+                m_audioRate = AudioSettings.outputSampleRate;
+                m_audioChannels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
+                m_audioTap = listener.gameObject.AddComponent<DirectorWebAudioTap>();
+                m_audioTap.Server = this;
+            }
+            else if (m_audioTap != null && now - m_audioIdleSince > 5f)
+            {
+                RemoveAudioTap(); // nobody listens: leave the game's audio path exactly as it was
+            }
+        }
+
+        private void RemoveAudioTap()
+        {
+            if (m_audioTap == null) return;
+            m_audioTap.Server = null;
+            Destroy(m_audioTap);
+            m_audioTap = null;
+        }
+
+        /// <summary>Called on Unity's audio thread by DirectorWebAudioTap with the final mix. Does not allocate.</summary>
+        internal void PushAudio(float[] data, int channels)
+        {
+            var outChannels = m_audioChannels;
+            if (channels <= 0 || data == null) return;
+            var frames = data.Length / channels;
+            lock (m_audioLock)
+            {
+                var position = m_audioWritten;
+                for (var i = 0; i < frames; i++)
+                {
+                    for (var c = 0; c < outChannels; c++)
+                    {
+                        var v = data[i * channels + (c < channels ? c : channels - 1)];
+                        var s = (short)(v >= 1f ? 32767 : v <= -1f ? -32767 : (int)(v * 32767f));
+                        m_audioRing[position & (AudioRingBytes - 1)] = (byte)(s & 0xff);
+                        m_audioRing[(position + 1) & (AudioRingBytes - 1)] = (byte)((s >> 8) & 0xff);
+                        position += 2;
+                    }
+                }
+                m_audioWritten = position;
+                Monitor.PulseAll(m_audioLock);
+            }
         }
 
         private void Execute(string command)
@@ -233,6 +307,9 @@ namespace AICameraDirector
                     case "/snapshot.jpg":
                         ServeSnapshot(stream);
                         break;
+                    case "/audio.pcm":
+                        StreamAudio(stream);
+                        break;
                     case "/status":
                         Respond(stream, "200 OK", "application/json", Encoding.UTF8.GetBytes(m_statusJson));
                         break;
@@ -290,6 +367,46 @@ namespace AICameraDirector
             finally
             {
                 Interlocked.Decrement(ref m_streamClients);
+            }
+        }
+
+        private void StreamAudio(NetworkStream stream)
+        {
+            var header = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+                $"X-Sample-Rate: {m_audioRate}\r\nX-Channels: {m_audioChannels}\r\n" +
+                "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: X-Sample-Rate, X-Channels\r\n" +
+                "Cache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n");
+            stream.Write(header, 0, header.Length);
+            Interlocked.Increment(ref m_audioClients);
+            try
+            {
+                var chunk = new byte[16384];
+                var frameBytes = Math.Max(2, m_audioChannels * 2);
+                long read;
+                lock (m_audioLock) read = Math.Max(0, m_audioWritten - m_audioRate * frameBytes / 5); // start ~0.2 s behind live
+                read -= read % frameBytes;
+                while (m_running)
+                {
+                    int count;
+                    lock (m_audioLock)
+                    {
+                        while (m_running && m_audioWritten - read < frameBytes * 256) Monitor.Wait(m_audioLock, 500);
+                        if (!m_running) return;
+                        // Fell too far behind (slow Wi-Fi): skip ahead to ~0.2 s behind live instead of lagging forever.
+                        if (m_audioWritten - read > AudioRingBytes - 65536) read = m_audioWritten - m_audioRate * frameBytes / 5;
+                        read -= read % frameBytes;
+                        count = (int)Math.Min(chunk.Length, m_audioWritten - read);
+                        count -= count % frameBytes;
+                        for (var i = 0; i < count; i++) chunk[i] = m_audioRing[(read + i) & (AudioRingBytes - 1)];
+                        read += count;
+                    }
+                    if (count > 0) stream.Write(chunk, 0, count);
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref m_audioClients);
             }
         }
 
@@ -367,7 +484,7 @@ namespace AICameraDirector
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,""Segoe UI"",sans-serif}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #222}
 h1{font-size:15px;margin:0;font-weight:600}.badge{padding:2px 8px;border-radius:4px;font-weight:700;font-size:12px}
-.live{background:var(--live);color:#fff}#mode{margin-left:auto}
+.live{background:var(--live);color:#fff}#snd{padding:4px 10px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px}
 @media(max-width:900px){main{grid-template-columns:1fr}}
 .feed{position:relative;background:#000;border-radius:6px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
@@ -375,7 +492,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16p
 .feed img{width:100%;height:100%;object-fit:contain}
 aside{background:var(--panel);border-radius:6px;padding:14px}
 .row{color:var(--muted);margin:2px 0}.row b{color:var(--text)}
-.shots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.shots button:last-child:nth-child(odd){grid-column:span 2}
 button{background:#232830;color:var(--text);border:1px solid #333a44;border-radius:5px;padding:9px 6px;font:inherit;cursor:pointer;text-align:left}
 button:hover{border-color:#556}button.on{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live)}
 button .p{display:block;height:4px;background:var(--bar);border-radius:2px;margin-top:6px;transition:width .3s}
@@ -384,7 +501,7 @@ button .p{display:block;height:4px;background:var(--bar);border-radius:2px;margi
 .sig div{height:6px;background:#2a2f37;border-radius:3px}.sig span{display:block;height:6px;background:var(--bar);border-radius:3px}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 6px}
 </style></head><body>
-<header><span class=""badge live"">LIVE</span><h1 id=""game"">AI Director</h1><span id=""mode"" class=""badge"">-</span></header>
+<header><span class=""badge live"">LIVE</span><h1 id=""game"">AI Director</h1><button id=""snd"" onclick=""toggleSound()"" style=""margin-left:auto"">&#128263; Sound on</button><span id=""mode"" class=""badge"" style=""margin-left:0"">-</span></header>
 <main><div class=""feed""><img id=""feed"" src=""/stream.mjpg"" alt=""Program feed""><div id=""paused"">Paused &mdash; the game pauses while the headset is off or the app is in the background.<br>Waiting for the headset&hellip;</div></div>
 <aside><div class=""row"">On air: <b id=""live"">-</b> <span id=""dur""></span></div>
 <div class=""row"">Why: <b id=""why"">-</b></div><div class=""row"">AI confidence: <b id=""conf"">-</b></div>
@@ -394,7 +511,24 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 <script>
 const shots=document.getElementById('shots');
 function pick(k){fetch('/select?shot='+k)}
-document.addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='4')pick(+e.key-1);if(e.key==='0')fetch('/auto')});
+document.addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5')pick(+e.key-1);if(e.key==='0')fetch('/auto')});
+// Game audio: raw 16-bit PCM from /audio.pcm, scheduled gap-free through WebAudio (needs a click to start: browser rule).
+let actx=null,abort=null;
+async function toggleSound(){const b=document.getElementById('snd');
+if(abort){abort.abort();abort=null;b.innerHTML='&#128263; Sound on';return}
+try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume();
+abort=new AbortController();b.innerHTML='&#128266; Sound off';const sig=abort.signal;
+const r=await fetch('/audio.pcm',{signal:sig,cache:'no-store'});
+const sr=+r.headers.get('X-Sample-Rate')||48000,ch=+r.headers.get('X-Channels')||2,fb=2*ch;
+const rd=r.body.getReader();let carry=new Uint8Array(0),next=0;
+while(true){const {value,done}=await rd.read();if(done)break;
+let buf=new Uint8Array(carry.length+value.length);buf.set(carry);buf.set(value,carry.length);
+const frames=Math.floor(buf.length/fb);carry=buf.slice(frames*fb);if(!frames)continue;
+const ab=actx.createBuffer(ch,frames,sr),dv=new DataView(buf.buffer,buf.byteOffset);
+for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<frames;i++)d[i]=dv.getInt16((i*ch+c)*2,true)/32768}
+const src=actx.createBufferSource();src.buffer=ab;src.connect(actx.destination);
+const now=actx.currentTime;if(next<now+0.04||next>now+0.8)next=now+0.15;src.start(next);next+=ab.duration}
+}catch(e){}if(abort&&abort.signal.aborted===false){abort=null;document.getElementById('snd').innerHTML='&#128263; Sound on'}}
 let fails=0;const feed=document.getElementById('feed'),paused=document.getElementById('paused');
 feed.onerror=()=>setTimeout(()=>feed.src='/stream.mjpg?'+Date.now(),1000);
 async function tick(){try{const s=await (await fetch('/status',{cache:'no-store'})).json();

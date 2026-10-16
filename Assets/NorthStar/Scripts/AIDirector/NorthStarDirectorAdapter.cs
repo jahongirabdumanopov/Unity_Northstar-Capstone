@@ -12,6 +12,9 @@
 //   Intensity    how hard the ship is rolling, pitching and turning
 //   Scenic       sailing along with nothing else going on
 //
+// It also gives the player a head for the spectator cameras (see NorthStarSpectatorHead) - on a layer the player's
+// own camera never draws, so the player's view is unchanged.
+//
 // NorthStar keeps the ship still for physics and moves it only for rendering (FakeMovement), so camera poses are
 // mapped into render space just before drawing.
 
@@ -58,6 +61,8 @@ namespace NorthStar
         private readonly List<Subtitle> m_subtitles = new();
         private int m_scanStep;
         private float m_nextScan;
+        private NorthStarSpectatorHead m_spectatorHead;
+        private Camera[] m_cameraBuffer = new Camera[16];
 
         // Signal state.
         private readonly DecayingPulse m_action = new(1.5f);
@@ -71,8 +76,17 @@ namespace NorthStar
         private string m_lastLine = "";
         private float m_talkingUntil;
 
-        private void Awake() => SceneManager.sceneLoaded += OnSceneLoaded;
-        private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
+        private void Awake()
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            m_spectatorHead = new NorthStarSpectatorHead(transform);
+        }
+
+        private void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            m_spectatorHead?.Clear();
+        }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
@@ -108,6 +122,10 @@ namespace NorthStar
                         p.Offset = new Vector3(-0.75f, 0.42f, -0.9f);
                         p.FieldOfView = 55;
                         break;
+                    case ShotId.Pov:
+                        // Close to what the player sees (Quest FOV is ~100 deg), a little narrower for a 16:9 screen.
+                        p.FieldOfView = 85;
+                        break;
                     case ShotId.Cinematic:
                         p.Offset = new Vector3(6f, 0.6f, 3.5f);
                         p.OrbitSpeed = 6f;
@@ -132,6 +150,7 @@ namespace NorthStar
         public override void Fill(DirectorFrame frame, float dt)
         {
             Rescan();
+            m_spectatorHead?.Update();
 
             frame.Loading = m_flow != null && m_flow.IsLoading;
             if (m_head == null)
@@ -310,7 +329,7 @@ namespace NorthStar
             // One FindObjectsByType per frame, cycling, so the headset never sees a long frame.
             switch (m_scanStep++)
             {
-                case 0: ScanRig(); break;
+                case 0: ScanRig(); KeepSpectatorLayerOutOfPlayerCameras(); break;
                 case 1: Refill(m_grabbables); break;
                 case 2: Refill(m_joints); break;
                 case 3: Refill(m_harpoons); break;
@@ -340,6 +359,20 @@ namespace NorthStar
                 m_playerCamera = Camera.main;
                 m_head = m_playerCamera != null ? m_playerCamera.transform : null;
                 m_leftHand = m_rightHand = null;
+            }
+        }
+
+        /// <summary>The spectator-only layer (the player's head) must never be drawn by the player's own cameras.</summary>
+        private void KeepSpectatorLayerOutOfPlayerCameras()
+        {
+            var count = Camera.allCamerasCount;
+            if (m_cameraBuffer.Length < count) m_cameraBuffer = new Camera[count + 8];
+            count = Camera.GetAllCameras(m_cameraBuffer);
+            for (var i = 0; i < count; i++)
+            {
+                var camera = m_cameraBuffer[i];
+                if (camera == null || camera.GetComponentInParent<ShotRig>() != null) continue; // the director's own cameras draw it
+                camera.cullingMask &= ~(1 << ShotRig.SpectatorLayer);
             }
         }
 

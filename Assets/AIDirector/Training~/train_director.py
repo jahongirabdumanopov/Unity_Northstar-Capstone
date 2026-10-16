@@ -95,7 +95,7 @@ def main():
     files = find_training_files(args.paths)
     sessions = load(files)
     if not sessions:
-        print("No operator demonstrations found. Play, take shots with keys 1-4 for a few minutes, then run again.")
+        print("No operator demonstrations found. Play, take shots with keys 1-5 for a few minutes, then run again.")
         print("Searched:", ", ".join(args.paths) if args.paths else f"{PROJECT}/ControlRoomSessions, {PROJECT}/AIDirectorSessions")
         return 1
 

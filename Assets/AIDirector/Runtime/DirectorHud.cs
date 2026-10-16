@@ -1,7 +1,7 @@
 // AI Director - desktop output and operator HUD.
 //
 // The Game view / desktop window shows the PROGRAM feed (what the audience sees) instead of the player's own view;
-// the headset is unaffected. On top, a HUD for the operator: the four live previews with their AI scores, the
+// the headset is unaffected. On top, a HUD for the operator: the five live previews with their AI scores, the
 // signals the AI is reading, why it made the last cut, learning stats and the stream controls.
 // The HUD is drawn on screen only - the stream is read from the program texture, so viewers never see it.
 //

@@ -10,13 +10,14 @@ using UnityEngine;
 
 namespace AICameraDirector
 {
-    /// <summary>The four spectator shots the director cuts between.</summary>
+    /// <summary>The five spectator shots the director cuts between.</summary>
     public enum ShotId
     {
         Wide = 0,          // establishing shot of the whole play area / vehicle
         OverShoulder = 1,  // behind the player, looking where they look (or at whoever they talk to)
         CloseUp = 2,       // in front of the player, framing the hands and the object being used
         Cinematic = 3,     // slow orbit / crane move around the player
+        Pov = 4,           // first person: the player's own eyes, steadied for a 16:9 stream
     }
 
     /// <summary>
@@ -45,11 +46,11 @@ namespace AICameraDirector
 
     public static class DirectorConst
     {
-        public const int ShotCount = 4;
+        public const int ShotCount = 5;
         public static readonly int SignalCount = Enum.GetValues(typeof(Signal)).Length;
 
-        public static readonly string[] ShotNames = { "Wide", "Over-Shoulder", "Close-Up", "Cinematic" };
-        public static readonly string[] ShotKeys = { "wide", "over_shoulder", "close_up", "cinematic" };
+        public static readonly string[] ShotNames = { "Wide", "Over-Shoulder", "Close-Up", "Cinematic", "POV" };
+        public static readonly string[] ShotKeys = { "wide", "over_shoulder", "close_up", "cinematic", "pov" };
 
         public static string Name(this ShotId shot) => ShotNames[(int)shot];
         public static string Key(this ShotId shot) => ShotKeys[(int)shot];

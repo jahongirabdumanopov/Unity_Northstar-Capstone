@@ -1,6 +1,6 @@
-// AI Director - the director itself: watches the game, scores the four shots, decides when to cut.
+// AI Director - the director itself: watches the game, scores the five shots, decides when to cut.
 //
-// Every frame:  adapter fills a DirectorFrame -> ShotRig moves the four cameras and measures what each can see.
+// Every frame:  adapter fills a DirectorFrame -> ShotRig moves the five cameras and measures what each can see.
 // Every tick (10 Hz):
 //   1. model scores each shot from the signals + view quality, smoothed over ~0.4 s so one noisy frame cannot cut
 //   2. pacing rules turn scores into cuts, like a human vision mixer:
@@ -434,6 +434,7 @@ namespace AICameraDirector
             if (keyboard.digit2Key.wasPressedThisFrame) HandleKey(KeyCode.Alpha2);
             if (keyboard.digit3Key.wasPressedThisFrame) HandleKey(KeyCode.Alpha3);
             if (keyboard.digit4Key.wasPressedThisFrame) HandleKey(KeyCode.Alpha4);
+            if (keyboard.digit5Key.wasPressedThisFrame) HandleKey(KeyCode.Alpha5);
             if (keyboard.digit0Key.wasPressedThisFrame) HandleKey(KeyCode.Alpha0);
             if (keyboard.aKey.wasPressedThisFrame) HandleKey(KeyCode.A);
             if (keyboard.hKey.wasPressedThisFrame) HandleKey(KeyCode.H);
@@ -461,6 +462,7 @@ namespace AICameraDirector
                 case KeyCode.Alpha2: case KeyCode.Keypad2: OperatorSelect(ShotId.OverShoulder); break;
                 case KeyCode.Alpha3: case KeyCode.Keypad3: OperatorSelect(ShotId.CloseUp); break;
                 case KeyCode.Alpha4: case KeyCode.Keypad4: OperatorSelect(ShotId.Cinematic); break;
+                case KeyCode.Alpha5: case KeyCode.Keypad5: OperatorSelect(ShotId.Pov); break;
                 case KeyCode.Alpha0: case KeyCode.Keypad0: case KeyCode.A: ResumeAuto(); break;
                 case KeyCode.H: m_showHud = !m_showHud; break;
                 case KeyCode.G: m_showProgramOnScreen = !m_showProgramOnScreen; break;

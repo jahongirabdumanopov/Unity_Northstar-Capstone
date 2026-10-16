@@ -4,7 +4,7 @@
 //
 //     score_k = W[k] · [1, signals...]  +  v · [subject_visible_k, focus_visible_k, framing_k]
 //
-// and turns the four scores into probabilities with a softmax (multinomial logistic regression).
+// and turns the five scores into probabilities with a softmax (multinomial logistic regression).
 //   * W (shot x signal) says which shot suits which situation ("hands busy -> close-up").
 //   * v (shared) says how much the camera's own view quality matters (can it see the player?).
 //
@@ -94,6 +94,7 @@ namespace AICameraDirector
             Set(ShotId.OverShoulder, 0.3f,  0.6f,   2.0f,  1.0f,  2.2f,  0.4f,  1.0f, -0.3f,  0.2f);
             Set(ShotId.CloseUp,     -0.4f,  2.6f,  -0.4f,  0.2f,  0.6f, -0.2f, -0.8f, -0.8f, -0.4f);
             Set(ShotId.Cinematic,    0.0f, -0.4f,   0.4f,  0.4f, -0.6f,  0.3f,  0.0f,  1.9f,  0.5f);
+            Set(ShotId.Pov,         -0.5f,  0.9f,  -0.2f,  1.3f,  1.9f,  0.5f,  1.8f, -0.9f,  0.8f);
 
             v[0] = 2.0f; // can see the player
             v[1] = 0.6f; // can see the hands / object

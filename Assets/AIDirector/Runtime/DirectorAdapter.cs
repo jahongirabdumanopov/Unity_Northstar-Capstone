@@ -42,7 +42,7 @@ namespace AICameraDirector
         /// </summary>
         public virtual void ToRenderSpace(ref Vector3 position, ref Quaternion rotation) { }
 
-        /// <summary>Let the game tune the four shots (distances, heights, FOV) before cameras are created.</summary>
+        /// <summary>Let the game tune the five shots (distances, heights, FOV) before cameras are created.</summary>
         public virtual void ConfigureShots(ShotProfile[] profiles) { }
 
         /// <summary>Folder for decision/training logs. Null = the director picks its own.</summary>

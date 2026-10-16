@@ -60,7 +60,7 @@ namespace AICameraDirector.Editor
 
             if (director != null) DrawLive(director);
             else EditorGUILayout.HelpBox("Press Play: the AI Director starts by itself in every scene and shows the program feed in the Game view.\n" +
-                                         "Keys in the Game view: 1-4 take a shot · 0/A back to AI · R stream · H HUD · G program/player view · L learning.", MessageType.Info);
+                                         "Keys in the Game view: 1-5 take a shot · 0/A back to AI · R stream · H HUD · G program/player view · L learning.", MessageType.Info);
 
             EditorGUILayout.Space(8);
             DrawSettings(director);
