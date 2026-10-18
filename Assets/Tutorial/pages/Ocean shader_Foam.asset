@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4510294d23d964fe59443526f1ca7c4b, type: 3}
+  m_Name: Ocean Shader_Foam
+  m_EditorClassIdentifier: 
+  m_displayName: Foam
+  m_hierarchyName: Ocean Shader/Foam
+  m_context: {fileID: 11400000, guid: 95a8f8372a6947e40ad18fcd4817087a, type: 2}
+  m_markdownFile: {fileID: 0}
+  m_priority: 1006
+  m_overrideMarkdownText: "# Foam\n\n![](./Images/OceanShader/Fig4.gif)\n\nA value
+    for foam coverage is packed into the normal map's blue channel. It's converted
+    into a foam mask with a configurable threshold using `saturate(foamStrength *
+    (threshold \u2013 normalMap.b))`. This allows foam variation across ocean profiles.
+    It's multiplied with a detail foam texture. The result is used to lerp between
+    the ocean\u2019s blue albedo color and a configurable foam color. While often
+    left white, a slight tint can be used for specific effects.\n\nShore foam functionality
+    was implemented by sampling the depth buffer and using the depth difference to
+    produce foam along object edges intersecting the water. However, for optimization,
+    it's not used, as it depends on the scene depth texture, and copying it can impact
+    performance.\n\nThe total foam amount masks out underwater effects like subsurface
+    scattering, as heavy foam layers block strong underwater light.\n\n"
+  m_overrideMarkdownRoot: .\Documentation/

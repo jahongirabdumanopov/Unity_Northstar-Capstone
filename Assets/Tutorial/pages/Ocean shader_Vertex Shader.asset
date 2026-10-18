@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4510294d23d964fe59443526f1ca7c4b, type: 3}
+  m_Name: Ocean Shader_Vertex Shader
+  m_EditorClassIdentifier: 
+  m_displayName: Vertex Shader
+  m_hierarchyName: Ocean Shader/Vertex Shader
+  m_context: {fileID: 11400000, guid: 95a8f8372a6947e40ad18fcd4817087a, type: 2}
+  m_markdownFile: {fileID: 0}
+  m_priority: 1004
+  m_overrideMarkdownText: '# Vertex Shader
+
+
+    The ocean shader starts by sampling
+    the displacement map in the vertex shader. UVs are calculated from the world
+    position of the vertices, divided by the ocean''s total scale.
+
+
+    A Displacement
+    Noise texture is sampled with a scale independent of the ocean''s scale. This
+    noise controls the displacement strength, varying the effect across the ocean''s
+    surface to reduce noticeable tiling. Choosing the right noise texture and scale
+    is crucial to avoid excessive displacement reduction across the ocean.
+
+
+    The
+    horizontal displacement length, multiplied by the displacement noise strength,
+    is passed to the fragment shader for fake subsurface scattering.
+
+
+    Additionally,
+    a "Giant Wave" feature is used in some cutscenes to create a large wave moving
+    towards the boat. It uses a single Gerstner wave with a masking function to limit
+    the effect to one wave of a specified width. Due to time constraints, this was
+    implemented in HLSL via a custom function node instead of Shadergraph. The wave
+    gradually rises from the ocean and quickly fades after hitting the boat. Parameters
+    from C# code ensure the wave always moves towards the boat. The output is an
+    additional displacement and partial derivatives, combined with existing ocean
+    displacement/normals.
+
+
+    ![](./Images/OceanShader/Fig1.png)
+
+
+    The giant
+    wave includes fudge factors to align and hit the ship, then fade. However, achieving
+    this in all situations was challenging, so some parameters are controlled through
+    Timeline curves for extra control. Some equations could be improved to reduce
+    manual tweaking.
+
+
+'
+  m_overrideMarkdownRoot: .\Documentation/

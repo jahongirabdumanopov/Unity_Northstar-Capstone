@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35d655c0e59ab6b45a24dcf32b408ffa, type: 3}
+  m_Name: UnderwaterData
+  m_EditorClassIdentifier: 
+  UseUnderwaterFog: 1
+  CausticScale: 0.15
+  CausticSpeed: 0.5
+  CausticTimeModulation: 0.001
+  CausticEmissiveIntensity: 0.5
+  DistortionIntensity: 0.03
+  DistortionScale: {x: 0.5, y: 0.5}
+  DistortionSpeed: {x: 0.1, y: 0.1}
