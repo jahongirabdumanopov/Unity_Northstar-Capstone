@@ -93,3 +93,11 @@ ProjectSettings/Packages/com.unity.probuilder/Settings.json
 /Tools/ffmpeg/
 /Builds/
 __pycache__/
+cd ~/Desktop/Capstone/Unity-NorthStar
+cat >> .gitignore <<'EOF'
+
+# local-only files
+.DS_Store
+/North Star_BurstDebugInformation_DoNotShip/
+/Assets/XR/Temp/
+/Assets/XR/Temp.meta
