@@ -81,11 +81,6 @@ namespace AICameraDirector
     {
         /// <summary>Layer for things only the player should see (the address popup). Spectator cameras never render it.</summary>
         public const int PopupLayer = 31;
-        /// <summary>
-        /// Layer for things only spectators should see (e.g. the player's own head, which the game hides from the player).
-        /// The adapter keeps it out of the player's camera; every spectator shot renders it except POV, which sits inside it.
-        /// </summary>
-        public const int SpectatorLayer = 30;
 
         [Header("Program output")]
         [SerializeField] private Vector2Int m_programResolution = new(1280, 720);
@@ -215,12 +210,6 @@ namespace AICameraDirector
                 fov = Mathf.Lerp(m_blendFrom.Profile.FieldOfView, fov, eased);
                 if (t >= 1f) m_blendFrom = null;
             }
-
-            // The program camera must draw what the live shot draws (POV hides the player's head; during a blend from or
-            // to POV, hide it too so the camera is never inside the head).
-            var mask = m_live.Camera.cullingMask;
-            if (m_blendFrom != null) mask &= m_blendFrom.Camera.cullingMask;
-            m_program.cullingMask = mask;
 
             m_programPosition = position;
             m_programRotation = rotation;
@@ -401,9 +390,6 @@ namespace AICameraDirector
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
 #endif
             camera.cullingMask &= ~(1 << PopupLayer);
-            // The player's head is drawn for every spectator camera except the one that looks out of it.
-            if (shot == ShotId.Pov) camera.cullingMask &= ~(1 << SpectatorLayer);
-            else camera.cullingMask |= 1 << SpectatorLayer;
             camera.enabled = false;
             return camera;
         }

@@ -99,7 +99,6 @@ no ffmpeg on the headset, so `DirectorWebServer` serves the program feed instead
 | `/stream.mjpg` | MJPEG feed (browser, OBS Media Source, VLC, `ffmpeg -i`) |
 | `/snapshot.jpg`, `/status` | Latest frame, JSON state |
 | `/select?shot=0..4`, `/auto` | Operator control (the AI learns from it) |
-| `/audio.pcm` | The game audio (16-bit PCM). The viewer page plays it when "Sound on" is pressed |
 
 On the headset, a popup in front of the player shows `http://<headset Wi-Fi IP>:8090` for 40 s after start-up
 (hold the left thumbstick button to show it again). It is on a layer the spectator cameras never render.
