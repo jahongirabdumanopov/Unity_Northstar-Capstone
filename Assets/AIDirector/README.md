@@ -97,8 +97,17 @@ no ffmpeg on the headset, so `DirectorWebServer` serves the program feed instead
 |---|---|
 | `http://<host>:8090/` | Viewer and control page: live feed, current shot and reason, signals, shot buttons |
 | `/stream.mjpg` | MJPEG feed (browser, OBS Media Source, VLC, `ffmpeg -i`) |
-| `/snapshot.jpg`, `/status` | Latest frame, JSON state |
+| `/shot.mjpg?shot=0..4` | Live preview of one of the five shots (rendered only while someone watches it) |
+| `/snapshot.jpg`, `/status`, `/events` | Latest frame, JSON state, JSON state pushed ~10×/s |
 | `/select?shot=0..4`, `/auto` | Operator control (the AI learns from it) |
+
+### Director dashboard (opens by itself)
+
+`ai-multiview-director/` next to `Assets/` is the full control room: program monitor, all five shots live, the AI's
+reasons and scores, operator control, translated subtitles and a viewer page. `Editor/DashboardLauncher.cs` starts its
+bridge with Unity; the bridge finds the headset over USB (adb) or Wi-Fi (the game's UDP beacon on port 8091) and opens
+the dashboard in the browser as soon as NorthStar starts on the headset. Window → AI Director → Dashboard has the
+controls. Needs Node.js 18+. See `ai-multiview-director/README.md`.
 
 On the headset, a popup in front of the player shows `http://<headset Wi-Fi IP>:8090` for 40 s after start-up
 (hold the left thumbstick button to show it again). It is on a layer the spectator cameras never render.
@@ -150,6 +159,7 @@ lengths, screen time per shot, how often the player was hidden, cut reasons, and
 | `Runtime/DirectorStreamer.cs`, `DirectorAudioTap.cs`, `StreamSettings.cs` | ffmpeg RTMP/MP4 output |
 | `Runtime/DirectorLog.cs` | CSV logs |
 | `Editor/AIDirectorWindow.cs` | Window → AI Director panel and menus |
+| `Editor/DashboardLauncher.cs` | Starts the director dashboard's bridge with Unity (Window → AI Director → Dashboard) |
 | `Training~/` | Offline trainer and evaluator (Python; `~` keeps Unity from importing it) |
 
 Disable it with **Window → AI Director → Enabled**. On standalone headset builds (Android) it stays off unless

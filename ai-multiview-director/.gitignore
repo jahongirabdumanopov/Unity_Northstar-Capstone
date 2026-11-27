@@ -1,0 +1,7 @@
+node_modules/
+bridge/.env
+bridge/bridge.log
+**/mediamtx/mediamtx
+**/mediamtx/mediamtx.exe
+**/mediamtx/mediamtx.yml
+**/mediamtx/LICENSE

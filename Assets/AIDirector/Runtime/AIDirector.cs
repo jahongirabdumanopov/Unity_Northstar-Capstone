@@ -10,6 +10,9 @@
 //        - if the live camera loses sight of the player, cut away almost immediately (occlusion recovery)
 //   3. smooth blend for small camera moves, hard cut otherwise
 //
+// The director dashboard (ai-multiview-director/, served by its bridge on the computer) watches all of this live
+// through DirectorWebServer: the program feed, a preview of each of the five shots, and the AI's reasoning.
+//
 // The human operator can take over at any time (keys 1-4 or click a preview). While they do, the AI keeps
 // predicting in the background ("shadow" pick) so agreement can be measured, and every operator choice is a
 // training example for the model (online imitation learning). The operator hands control back with 0 / A,
@@ -113,7 +116,8 @@ namespace AICameraDirector
             {
                 // The headset's GPU is busy rendering the game: no preview monitors, and the program camera renders at a
                 // capped rate and only while a viewer is connected.
-                Rig.RenderPreviews = false;
+                Rig.RenderPreviews = false; // switched on below only while the dashboard's multiview is open
+                Rig.PreviewFps = 5;
                 Rig.ProgramMaxFps = 24;
                 m_showHud = false;
                 m_showProgramOnScreen = false;
@@ -257,7 +261,12 @@ namespace AICameraDirector
                 Debug.LogException(e);
             }
 
-            if (DeviceMode) Rig.ProgramActive = WebServer.StreamClients > 0 || Streamer.IsRunning;
+            if (DeviceMode)
+            {
+                // Render only what someone is watching: the program feed, and the five previews while the dashboard shows them.
+                Rig.ProgramActive = WebServer.StreamClients > 0 || Streamer.IsRunning;
+                Rig.RenderPreviews = WebServer.PreviewClients > 0;
+            }
             Rig.Tick(Frame, dt);
 
             var now = Time.unscaledTime;

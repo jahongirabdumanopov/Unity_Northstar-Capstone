@@ -1,0 +1,5 @@
+# Keep the start scripts runnable whichever computer checks the repo out
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+*.js text eol=lf

@@ -72,6 +72,8 @@ namespace AICameraDirector
         public float Framing;        // 0..1: player near the centre/upper third and in frame
         public float OccludedSeconds;
         public float LastLiveTime = -999;
+        /// <summary>Time.frameCount of the last frame this shot's preview camera rendered (the dashboard streams it).</summary>
+        public int PreviewRenderedFrame = -1;
 
         internal float NextPreviewTime;
     }
@@ -112,6 +114,8 @@ namespace AICameraDirector
         public Camera ProgramCamera => m_program;
         public bool IsBlending => m_blendFrom != null;
         public bool RenderPreviews { get => m_renderPreviews; set => m_renderPreviews = value; }
+        /// <summary>How often each shot's preview camera renders. On the headset it is kept low (GPU budget).</summary>
+        public float PreviewFps { get => m_previewFps; set => m_previewFps = Mathf.Max(1f, value); }
 
         /// <summary>False = the program camera does not render at all (on the headset: nobody is watching).</summary>
         public bool ProgramActive { get; set; } = true;
@@ -188,6 +192,7 @@ namespace AICameraDirector
                 var due = m_renderPreviews && Time.unscaledTime >= shot.NextPreviewTime;
                 shot.Camera.enabled = due && shot.HasPose;
                 if (due) shot.NextPreviewTime = Time.unscaledTime + 1f / Mathf.Max(1f, m_previewFps);
+                if (due && shot.HasPose) shot.PreviewRenderedFrame = Time.frameCount;
             }
             if (m_live != null) m_live.LastLiveTime = Time.unscaledTime;
 

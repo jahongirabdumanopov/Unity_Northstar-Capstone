@@ -2,6 +2,8 @@
 //
 // Everything runs on the headset (game + director + stream server). These menus build and install the game over USB,
 // and open the headset's live director feed on this computer through `adb forward` (no Wi-Fi or Quest Link needed).
+// The full director dashboard (all five shots, AI reasoning, operator control) opens by itself when the game starts:
+// see DashboardLauncher.cs and ai-multiview-director/ next to Assets/.
 
 using System;
 using System.Diagnostics;
@@ -35,6 +37,8 @@ namespace AICameraDirector.Editor
                 Debug.LogWarning("[AIDirector] switch the build target to Android first (File > Build Profiles)");
                 return;
             }
+            // The dashboard bridge must be up when the game starts on the headset, so the dashboard can open right away.
+            if (run) DashboardLauncher.EnsureRunning(false);
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             var location = ApkPath;
             Directory.CreateDirectory(Path.GetDirectoryName(location)!);
@@ -50,7 +54,8 @@ namespace AICameraDirector.Editor
             var summary = report.summary;
             Debug.Log($"[AIDirector] build {summary.result} in {summary.totalTime.TotalSeconds:0}s, {summary.totalErrors} errors -> {location}");
             if (summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded && run)
-                Debug.Log("[AIDirector] installed and launched. Put the headset on, then use Window > AI Director > Quest > Watch Stream (USB).");
+                Debug.Log("[AIDirector] installed and launched. The director dashboard opens in your browser as soon as the game is running " +
+                          "(Window > AI Director > Dashboard > Open Dashboard if it doesn't).");
         }
 
         [MenuItem(Menu + "Watch Stream (USB)", priority = 2101)]

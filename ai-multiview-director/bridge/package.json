@@ -1,0 +1,14 @@
+{
+  "name": "ai-multiview-director-bridge",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Links the NorthStar AI Director on the headset to the director dashboard: discovery, video relay, captions",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

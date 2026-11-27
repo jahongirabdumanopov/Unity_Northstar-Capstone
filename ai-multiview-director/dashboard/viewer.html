@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live · NorthStar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Viewer page: the AI-directed program feed as the audience sees it, with subtitles in the language they pick. */
+:root { color-scheme: dark; --bg: #07090c; --panel: #11161b; --line: #222a32; --fg: #dbe2e8; --dim: #7b8792; --pgm: #ff4336; --cap: #5fd4e6;
+  --f-display: "Barlow Condensed", "Arial Narrow", sans-serif; --f-body: "IBM Plex Sans", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --f-mono: "JetBrains Mono", ui-monospace, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-body); }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--cap); outline-offset: 2px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); max-width: 1280px; margin: 0 auto; }
+.live { background: var(--pgm); color: #fff; font: 700 13px/1 var(--f-display); letter-spacing: .14em; padding: 5px 8px; border-radius: 2px; }
+.title { font: 700 20px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.shot { font: 600 15px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); padding: 5px 8px; border-radius: 3px; }
+.shot b { color: var(--fg); }
+.ctl { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--dim); }
+select { background: #0c1014; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+.tog { background: #0c1014; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+.tog[aria-pressed="true"] { border-color: var(--cap); color: var(--cap); }
+.stage { max-width: 1280px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: #000; border-radius: 6px; overflow: hidden; }
+.screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
+.screen.novideo img { visibility: hidden; }
+.idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--dim); font: 600 clamp(16px, 2.2vw, 24px)/1.3 var(--f-display); letter-spacing: .08em; text-transform: uppercase; background: radial-gradient(ellipse at center, #121a22 0%, #05070a 75%); }
+.screen:not(.novideo) .idle { display: none; }
+.subs { position: absolute; left: 7%; right: 7%; bottom: 6%; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; pointer-events: none; transition: opacity .3s; }
+.subs .o { font: 400 clamp(11px, 1.6vw, 16px)/1.3 var(--f-body); color: rgba(255,255,255,.85); background: rgba(0,0,0,.58); padding: 2px 9px; border-radius: 2px; }
+.subs .s { font: 600 clamp(16px, 2.7vw, 30px)/1.28 var(--f-body); color: #ffe45c; background: rgba(0,0,0,.74); padding: 5px 14px; border-radius: 3px; text-wrap: balance; }
+.subs .s.wait { color: rgba(255,228,92,.62); font-weight: 400; font-style: italic; }
+.subs .o:empty, .subs .s:empty { display: none; }
+.subs.gone { opacity: 0; }
+.status { margin-top: 8px; font: 12px var(--f-mono); color: var(--dim); }
+@media (prefers-reduced-motion: reduce) { .subs { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="live">LIVE</span>
+  <span class="title" id="title">NorthStar</span>
+  <span class="shot" id="shot" hidden>Camera <b id="shotName">Wide</b></span>
+  <div class="ctl">
+    <label for="lang">Subtitles</label><select id="lang"></select>
+    <button class="tog" id="orig" aria-pressed="false" type="button">Show original</button>
+    <button class="tog" id="voice" aria-pressed="false" type="button">Read aloud</button>
+  </div>
+</header>
+<main class="stage">
+  <div class="screen novideo" id="screen">
+    <img id="video" alt="Live game feed" decoding="async">
+    <div class="idle" id="idle">The stream starts in a moment…</div>
+    <div class="subs gone" id="subs" aria-live="polite"><div class="o" id="sub-o"></div><div class="s" id="sub-s"></div></div>
+  </div>
+  <p class="status" id="status">Connecting…</p>
+</main>
+<script src="shared.js"></script>
+<script>
+(() => {
+"use strict";
+const { LANGS, PROGRAM, connectBridge, VideoFeeds, captionFor, speakText, langOptions } = window.MV;
+const $ = (s) => document.querySelector(s);
+const qs = new URLSearchParams(location.search);
+let lang = qs.get("lang") || (navigator.language || "en").slice(0, 2);
+if (!LANGS[lang]) lang = "en";
+try { const saved = localStorage.getItem("mv-lang"); if (saved && LANGS[saved] && !qs.get("lang")) lang = saved; } catch {}
+let orig = false, voice = false, cur = null, clearAt = 0, connected = false, linkState = "searching", shotName = "";
+
+$("#lang").innerHTML = langOptions(lang);
+$("#lang").addEventListener("change", (e) => { lang = e.target.value; try { localStorage.setItem("mv-lang", lang); } catch {} bridge.send({ type: "langs", langs: [lang] }); render(); });
+for (const [id, set] of [["orig", (v) => (orig = v)], ["voice", (v) => { voice = v; if (!v) try { speechSynthesis.cancel(); } catch {} }]]) {
+  $("#" + id).addEventListener("click", (e) => { const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", String(v)); set(v); render(); });
+}
+
+const bridge = connectBridge("viewer", (m) => {
+  if (m.type === "hello" || m.type === "link") { const l = m.link || {}; linkState = l.state; if (l.game) $("#title").textContent = l.game; status(); }
+  else if (m.type === "director") {
+    if (m.game) $("#title").textContent = m.game;
+    shotName = m.liveName || ""; $("#shotName").textContent = shotName; $("#shot").hidden = !shotName;
+  } else if (m.type === "caption") {
+    if (m.update && cur && cur.id === m.id) { Object.assign(cur, m); clearAt = Math.max(clearAt, performance.now() + 4000); render(); speak(); return; }
+    if (m.update) return;
+    cur = m; clearAt = performance.now() + (m.kind === "commentator" ? 6500 : 4500); render(); speak();
+  }
+}, (ok) => { connected = ok; if (ok) bridge.send({ type: "langs", langs: [lang] }); status(); });
+
+// program feed: JPEG frames relayed by the bridge
+const video = new VideoFeeds();
+video.attach(PROGRAM, $("#video"));
+const live = () => performance.now() - video.lastFrame(PROGRAM) < 2500;
+function status() {
+  const v = live();
+  $("#screen").classList.toggle("novideo", !v);
+  $("#idle").textContent = !connected ? "Connecting to the stream…" : linkState === "paused" ? "Paused · back in a moment" : v ? "" : "The stream starts in a moment…";
+  $("#status").textContent = !connected ? "Connecting to the stream…" : v ? `Live · ${video.fps(PROGRAM)} fps${shotName ? " · " + shotName : ""}` : linkState === "paused" ? "The player took a break. The stream continues when they are back." : "Waiting for the game to start.";
+}
+setInterval(status, 500);
+
+function speak() {
+  if (!voice || !cur) return;
+  const c = captionFor(cur, lang);
+  if (c.kind === "ok") speakText(c.text, lang);
+}
+function render() {
+  const vis = !!cur && performance.now() < clearAt;
+  $("#subs").classList.toggle("gone", !vis);
+  if (!vis) return;
+  const c = captionFor(cur, lang);
+  $("#sub-s").textContent = c.text; $("#sub-s").className = "s" + (c.kind === "pending" ? " wait" : "");
+  $("#sub-o").textContent = orig && c.kind === "ok" && cur.source !== lang ? cur.text : "";
+}
+setInterval(() => { if (cur && performance.now() >= clearAt && !$("#subs").classList.contains("gone")) render(); }, 100);
+})();
+</script>
+</body>
+</html>
