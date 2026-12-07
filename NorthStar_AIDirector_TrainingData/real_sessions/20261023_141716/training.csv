@@ -1,0 +1,9 @@
+t,label,weight,s_interaction,s_dialogue,s_steering,s_aiming,s_action,s_locomotion,s_scenic,s_intensity,q_wide_subject_visible,q_wide_focus_visible,q_wide_framing,q_over_shoulder_subject_visible,q_over_shoulder_focus_visible,q_over_shoulder_framing,q_close_up_subject_visible,q_close_up_focus_visible,q_close_up_framing,q_cinematic_subject_visible,q_cinematic_focus_visible,q_cinematic_framing,q_pov_subject_visible,q_pov_focus_visible,q_pov_framing
+5.936,close_up,2,0,0.9998,0,0,0,0,0.0002,0.032,1,1,0.7288,1,1,0.2843,1,1,0.8635,1,1,0.7471,1,1,0.7
+6.4492,close_up,0.5,0,1,0,0,0,0,0,0.0462,1,1,0.7285,1,1,0.2842,1,1,0.8635,1,1,0.7459,1,1,0.7
+6.9569,close_up,0.5,0,1,0,0,0,0,0,0.0639,1,1,0.7283,1,1,0.2842,1,1,0.8635,1,1,0.7447,1,1,0.7
+7.4739,close_up,0.5,0,0.7756,0,0,0,0,0.2244,0.0834,1,1,0.728,1,1,0.5967,1,1,0.8635,1,1,0.7436,1,1,0.7
+7.9886,close_up,0.5,0,0.5996,0,0,0,0,0.4004,0.101,1,1,0.7277,1,1,0.6451,1,1,0.8635,1,1,0.7425,1,1,0.7
+8.5149,close_up,0.5,0,0.5451,0,0,0,0,0.4549,0.1065,1,1,0.7276,1,1,0.6489,1,1,0.8635,1,1,0.742,1,1,0.7
+9.031,close_up,0.5,0,0.4212,0,0,0,0,0.5788,0.1174,1,1,0.7274,1,1,0.6517,1,1,0.8635,1,1,0.7409,1,1,0.7
+9.5402,close_up,0.5,0,0.3265,0,0,0,0,0.6735,0.121,1,1,0.7271,1,1,0.6521,1,1,0.8635,1,1,0.7398,1,1,0.7
