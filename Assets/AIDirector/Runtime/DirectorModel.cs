@@ -23,7 +23,7 @@ namespace AICameraDirector
     [Serializable]
     public class DirectorModelData
     {
-        public int version = 1;
+        public int version = DirectorModel.Version;
         public string[] shots;
         public string[] signals;
         public string[] quality;
@@ -37,6 +37,11 @@ namespace AICameraDirector
 
     public class DirectorModel
     {
+        /// <summary>
+        /// Bumped when the prior changes meaning. v2: the player's view (POV) is the main shot, Wide is a rare cutaway.
+        /// Models saved by an older version learned the old habits and are not loaded; the new prior is used instead.
+        /// </summary>
+        public const int Version = 2;
         public const int QualityCount = 3;
         public static readonly string[] QualityNames = { "subject_visible", "focus_visible", "framing" };
 
@@ -89,12 +94,15 @@ namespace AICameraDirector
                 w[row + 1 + (int)Signal.Intensity] = intensity;
             }
 
+            // The player's view carries the stream; the other shots are cutaways for moments that suit them:
+            // over-shoulder for conversations, close-up for detailed hand work, wide/cinematic now and then for scenery.
+            // Events no longer throw the stream to the wide shot (that was most of the "random" ship views).
             //                 bias  interact dialogue steer  aim   action  locomo scenic intensity
-            Set(ShotId.Wide,         0.3f, -0.6f,  -0.2f,  1.2f, -0.3f,  3.2f,  0.4f,  1.2f,  1.6f);
-            Set(ShotId.OverShoulder, 0.3f,  0.6f,   2.0f,  1.0f,  2.2f,  0.4f,  1.0f, -0.3f,  0.2f);
-            Set(ShotId.CloseUp,     -0.4f,  2.6f,  -0.4f,  0.2f,  0.6f, -0.2f, -0.8f, -0.8f, -0.4f);
-            Set(ShotId.Cinematic,    0.0f, -0.4f,   0.4f,  0.4f, -0.6f,  0.3f,  0.0f,  1.9f,  0.5f);
-            Set(ShotId.Pov,         -0.5f,  0.9f,  -0.2f,  1.3f,  1.9f,  0.5f,  1.8f, -0.9f,  0.8f);
+            Set(ShotId.Wide,        -0.4f, -0.8f,  -0.4f,  0.4f, -0.6f,  1.0f, -0.2f,  0.7f,  1.0f);
+            Set(ShotId.OverShoulder, 0.0f,  0.4f,   1.8f,  0.5f,  1.2f,  0.3f,  0.2f, -0.3f,  0.1f);
+            Set(ShotId.CloseUp,     -0.6f,  2.4f,  -0.4f, -0.2f,  0.2f, -0.2f, -1.0f, -0.8f, -0.4f);
+            Set(ShotId.Cinematic,   -0.3f, -0.5f,   0.2f,  0.2f, -0.6f,  0.2f, -0.4f,  1.0f,  0.3f);
+            Set(ShotId.Pov,          0.9f,  1.2f,   0.4f,  1.6f,  2.2f,  0.6f,  1.6f,  0.2f,  0.8f);
 
             v[0] = 2.0f; // can see the player
             v[1] = 0.6f; // can see the hands / object
@@ -208,6 +216,11 @@ namespace AICameraDirector
         {
             error = null;
             if (data == null) { error = "empty"; return false; }
+            if (data.version < Version)
+            {
+                error = $"model file is version {data.version}, this build uses version {Version} (new prior)";
+                return false;
+            }
             if (data.W == null || data.W.Length != W.Length || data.v == null || data.v.Length != V.Length)
             {
                 error = $"shape mismatch (W {data.W?.Length}, v {data.v?.Length}; expected {W.Length}, {V.Length})";

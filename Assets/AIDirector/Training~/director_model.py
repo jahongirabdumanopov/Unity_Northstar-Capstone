@@ -15,13 +15,14 @@ K, S, Q = len(SHOTS), len(SIGNALS), len(QUALITY)
 
 #                 bias  interact dialogue steer  aim   action locomo scenic intensity
 PRIOR_W = np.array([
-    [0.3, -0.6, -0.2, 1.2, -0.3, 3.2, 0.4, 1.2, 1.6],   # wide
-    [0.3, 0.6, 2.0, 1.0, 2.2, 0.4, 1.0, -0.3, 0.2],     # over_shoulder
-    [-0.4, 2.6, -0.4, 0.2, 0.6, -0.2, -0.8, -0.8, -0.4],  # close_up
-    [0.0, -0.4, 0.4, 0.4, -0.6, 0.3, 0.0, 1.9, 0.5],    # cinematic
-    [-0.5, 0.9, -0.2, 1.3, 1.9, 0.5, 1.8, -0.9, 0.8],    # pov
+    [-0.4, -0.8, -0.4, 0.4, -0.6, 1.0, -0.2, 0.7, 1.0],   # wide
+    [0.0, 0.4, 1.8, 0.5, 1.2, 0.3, 0.2, -0.3, 0.1],       # over_shoulder
+    [-0.6, 2.4, -0.4, -0.2, 0.2, -0.2, -1.0, -0.8, -0.4],  # close_up
+    [-0.3, -0.5, 0.2, 0.2, -0.6, 0.2, -0.4, 1.0, 0.3],    # cinematic
+    [0.9, 1.2, 0.4, 1.6, 2.2, 0.6, 1.6, 0.2, 0.8],        # pov (the main shot)
 ], dtype=np.float64)
 PRIOR_V = np.array([2.0, 0.6, 1.0], dtype=np.float64)
+MODEL_VERSION = 2  # keep in sync with DirectorModel.Version
 
 
 class Model:
@@ -55,7 +56,7 @@ class Model:
 
     def save(self, path, trained_by="offline"):
         d = {
-            "version": 1,
+            "version": MODEL_VERSION,
             "shots": SHOTS,
             "signals": SIGNALS,
             "quality": QUALITY,

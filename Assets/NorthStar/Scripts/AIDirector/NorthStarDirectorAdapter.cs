@@ -45,6 +45,11 @@ namespace NorthStar
         private static readonly FieldInfo s_harpoonState = typeof(Harpoon).GetField("m_state", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo s_wheelInteractable = typeof(WheelController).GetField("m_interactable", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo s_subtitleText = typeof(Subtitle).GetField("m_text", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo s_bellEntered = typeof(DivingBell).GetField("m_entered", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo s_bellFakeMovement = typeof(DivingBell).GetField("m_fakeMovement", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        [Tooltip("Within this distance (m) of a diving bell's centre the player counts as inside it.")]
+        [SerializeField] private float m_bellRadius = 1.4f;
 
         // Scene references (rescanned slowly, one kind per frame, so the headset never hitches).
         private Transform m_head, m_leftHand, m_rightHand;
@@ -56,6 +61,9 @@ namespace NorthStar
         private readonly List<Harpoon> m_harpoons = new();
         private readonly List<NpcController> m_npcs = new();
         private readonly List<Subtitle> m_subtitles = new();
+        private readonly List<DivingBell> m_bells = new();
+        /// <summary>The platform the player rides this frame (the ship, or a diving bell that moves on its own).</summary>
+        private FakeMovement m_platform;
         private int m_scanStep;
         private float m_nextScan;
 
@@ -123,8 +131,14 @@ namespace NorthStar
 
         public override void ToRenderSpace(ref Vector3 position, ref Quaternion rotation)
         {
-            var boat = BoatController.Instance;
-            var fake = boat != null ? boat.MovementSource : null;
+            // Map with the platform the player is on. In the diving bell that is the bell's own movement, not the
+            // ship's: mapping with the ship left every camera at the surface while the player sank (18:34-20:02).
+            var fake = m_platform;
+            if (fake == null || !fake.isActiveAndEnabled)
+            {
+                var boat = BoatController.Instance;
+                fake = boat != null ? boat.MovementSource : null;
+            }
             if (fake == null) return;
             var delta = fake.transform.rotation * Quaternion.Inverse(fake.OriginalRotation);
             position = delta * (position - fake.OriginalPosition) + fake.transform.position;
@@ -149,7 +163,19 @@ namespace NorthStar
             frame.HeadRotation = m_head.rotation;
 
             var boat = BoatController.Instance;
-            if (boat != null)
+            var bell = BellAroundPlayer();
+            m_platform = null;
+            if (bell != null)
+            {
+                // Shut inside the bell: the outside cameras would film its hull or empty water.
+                frame.Confined = true;
+                frame.AnchorPosition = bell.transform.position;
+                frame.AnchorRotation = bell.transform.rotation;
+                frame.AnchorSize = 3f;
+                var bellFake = s_bellFakeMovement != null ? s_bellFakeMovement.GetValue(bell) as FakeMovement : null;
+                if (bellFake != null && bellFake.isActiveAndEnabled) m_platform = bellFake;
+            }
+            else if (boat != null)
             {
                 frame.AnchorPosition = boat.transform.position;
                 frame.AnchorRotation = boat.transform.rotation;
@@ -183,7 +209,13 @@ namespace NorthStar
             }
 
             if (held > 0) { frame.Focus = heldCentre / held; frame.HasFocus = true; }
-            else if (m_leftHand != null && m_rightHand != null) { frame.Focus = (m_leftHand.position + m_rightHand.position) * 0.5f; frame.HasFocus = true; }
+            else if (m_leftHand != null && m_rightHand != null)
+            {
+                // Untracked hands sit at the rig origin on the floor: only report hands that are up near the player.
+                var hands = (m_leftHand.position + m_rightHand.position) * 0.5f;
+                var near = (hands - m_head.position).sqrMagnitude < 0.9f * 0.9f && hands.y > m_head.position.y - 0.75f;
+                if (near) { frame.Focus = hands; frame.HasFocus = true; }
+            }
 
             var (harpoon, harpoonDistance) = NearestHarpoon(m_head.position);
             var harpoonState = harpoon != null && s_harpoonState != null ? s_harpoonState.GetValue(harpoon)?.ToString() ?? "" : "";
@@ -226,7 +258,9 @@ namespace NorthStar
             {
                 var delta = m_head.position - m_lastHead;
                 delta.y = 0;
-                if (delta.magnitude > 1.0f) m_action.Fire(0.6f); // teleport
+                // Teleporting is how players walk in NorthStar. It is not an "action" (that pulled the stream to the
+                // wide shot): the director shows the player's own view through the jump instead.
+                if (delta.magnitude > 1.0f) frame.Teleported = true;
                 else m_locomotion = Smooth.Toward(m_locomotion, Mathf.InverseLerp(0.25f, 1.4f, delta.magnitude / dt), 2.5f, dt);
             }
             m_lastHead = m_head.position;
@@ -320,6 +354,7 @@ namespace NorthStar
                 case 3: Refill(m_harpoons); break;
                 case 4: Refill(m_npcs); break;
                 case 5: Refill(m_subtitles); break;
+                case 6: Refill(m_bells); break;
                 default:
                     m_wheel = FindAnyObjectByType<WheelController>();
                     m_flow = FindAnyObjectByType<GameFlowController>(); // not .Instance: that would create one
@@ -363,6 +398,18 @@ namespace NorthStar
                     return subtitle.Id + ":" + text.text;
             }
             return "";
+        }
+
+        /// <summary>The diving bell the player is in: one the game says was entered, or one they are standing inside.</summary>
+        private DivingBell BellAroundPlayer()
+        {
+            foreach (var bell in m_bells)
+            {
+                if (bell == null || !bell.isActiveAndEnabled) continue;
+                if (s_bellEntered != null && s_bellEntered.GetValue(bell) is true) return bell;
+                if ((bell.transform.position - m_head.position).sqrMagnitude < m_bellRadius * m_bellRadius) return bell;
+            }
+            return null;
         }
 
         private (Harpoon, float) NearestHarpoon(Vector3 from)

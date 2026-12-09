@@ -71,6 +71,11 @@ namespace AICameraDirector
         public bool FocusVisible;
         public float Framing;        // 0..1: player near the centre/upper third and in frame
         public float OccludedSeconds;
+        /// <summary>
+        /// The camera was pushed in by a wall, sail or mast until it is pressed against the player (it would film their
+        /// back, legs or the inside of their body). A blocked shot is never put on air.
+        /// </summary>
+        public bool Blocked;
         public float LastLiveTime = -999;
         /// <summary>Time.frameCount of the last frame this shot's preview camera rendered (the dashboard streams it).</summary>
         public int PreviewRenderedFrame = -1;
@@ -101,6 +106,8 @@ namespace AICameraDirector
         private DirectorAdapter m_adapter;
         private int m_occlusionMask;
         private float m_time;
+        private Vector3 m_head;
+        private bool m_hasHead;
 
         private ShotCamera m_live, m_blendFrom;
         private float m_blendStart, m_blendLength;
@@ -178,6 +185,8 @@ namespace AICameraDirector
         {
             if (m_program == null) return;
             m_time += dt;
+            m_hasHead = frame.HasSubject;
+            if (frame.HasSubject) m_head = frame.HeadPosition;
 
             foreach (var shot in m_shots)
             {
@@ -232,19 +241,43 @@ namespace AICameraDirector
         private void OnBeginContextRendering(ScriptableRenderContext context, List<Camera> cameras)
         {
             if (m_adapter == null || m_program == null) return;
+            var correction = RenderCorrection();
             foreach (var shot in m_shots)
             {
                 if (!shot.HasPose) continue;
                 var p = shot.Position; var r = shot.Rotation;
                 m_adapter.ToRenderSpace(ref p, ref r);
-                shot.Camera.transform.SetPositionAndRotation(p, r);
+                shot.Camera.transform.SetPositionAndRotation(p + correction, r);
             }
             var pp = m_programPosition; var pr = m_programRotation;
             m_adapter.ToRenderSpace(ref pp, ref pr);
-            m_program.transform.SetPositionAndRotation(pp, pr);
+            m_program.transform.SetPositionAndRotation(pp + correction, pr);
+        }
+
+        /// <summary>
+        /// Safety net for moving platforms the adapter does not map (a diving bell sinking, a lift): where the player's own
+        /// camera really renders from, minus where our mapping puts the head. Normally ~0. When the player is carried far
+        /// away from where we think they are, every spectator camera is shifted by the same amount so it keeps filming
+        /// them instead of the place they left.
+        /// </summary>
+        private Vector3 RenderCorrection()
+        {
+            var eye = m_adapter.PlayerCamera;
+            if (!m_hasHead || eye == null) return Vector3.zero;
+            var head = m_head; var unused = Quaternion.identity;
+            m_adapter.ToRenderSpace(ref head, ref unused);
+            var offset = eye.transform.position - head;
+            return offset.sqrMagnitude > 0.5f * 0.5f ? offset : Vector3.zero;
         }
 
         // ---------------------------------------------------------------- shot placement
+
+        // Closest a player-relative camera may be pushed in before it counts as blocked (metres from what it films).
+        private const float MinOverShoulderDistance = 0.6f;
+        private const float MinCloseUpDistance = 0.45f;
+        private const float MinCinematicDistance = 2.0f;
+        // Steepest a player-relative camera may look down. Steeper than this shows the top of a headless body and its legs.
+        private const float MaxDownPitch = 35f;
 
         private void ComputePose(ShotCamera shot, DirectorFrame f, out Vector3 position, out Quaternion rotation)
         {
@@ -253,6 +286,7 @@ namespace AICameraDirector
             var headYaw = f.HeadYaw;
             var anchorYaw = f.AnchorYaw;
             var size = Mathf.Max(1f, f.AnchorSize);
+            shot.Blocked = false;
 
             switch (p.Shot)
             {
@@ -273,18 +307,21 @@ namespace AICameraDirector
                     var lookTarget = engaged ? f.PointOfInterest : head + headYaw * Vector3.forward * 5f + Vector3.down * 0.4f;
                     var flat = lookTarget - head; flat.y = 0;
                     var frameYaw = flat.sqrMagnitude > 0.01f ? Quaternion.LookRotation(flat.normalized, Vector3.up) : headYaw;
-                    position = PullIn(head, head + frameYaw * p.Offset);
-                    rotation = Quaternion.LookRotation(lookTarget - position, Vector3.up);
+                    position = PullIn(head, head + frameYaw * p.Offset, MinOverShoulderDistance, out shot.Blocked);
+                    rotation = LimitPitch(Quaternion.LookRotation(lookTarget - position, Vector3.up), MaxDownPitch);
                     break;
                 }
 
                 case ShotId.CloseUp:
                 {
-                    var focus = f.HasFocus ? f.Focus : head + headYaw * new Vector3(0, -0.35f, 0.4f);
+                    // Only trust the hands when they are up in front of the player. Hands hanging at the sides, or
+                    // untracked hands reported at the floor, would aim this camera at the hips and legs.
+                    var chest = head + headYaw * new Vector3(0, -0.35f, 0.4f);
+                    var focus = f.HasFocus && PlausibleFocus(f.Focus, head) ? f.Focus : chest;
                     // Aim between hands and face so both read on screen.
-                    var target = Vector3.Lerp(focus, head, 0.3f);
-                    position = PullIn(focus, focus + headYaw * p.Offset);
-                    rotation = Quaternion.LookRotation(target - position, Vector3.up);
+                    var target = Vector3.Lerp(focus, head, 0.4f);
+                    position = PullIn(focus, focus + headYaw * p.Offset, MinCloseUpDistance, out shot.Blocked);
+                    rotation = LimitPitch(Quaternion.LookRotation(target - position, Vector3.up), MaxDownPitch);
                     break;
                 }
 
@@ -304,11 +341,24 @@ namespace AICameraDirector
                     var angle = m_time * p.OrbitSpeed;
                     var height = Mathf.Lerp(p.Offset.y, p.Offset.z, 0.5f + 0.5f * Mathf.Sin(m_time * 0.11f)); // crane up/down
                     var desired = centre + Quaternion.Euler(0, angle, 0) * anchorYaw * Vector3.back * p.Offset.x + Vector3.up * height;
-                    position = PullIn(centre, desired);
-                    rotation = Quaternion.LookRotation(head + Vector3.down * 0.15f - position, Vector3.up);
+                    position = PullIn(centre, desired, MinCinematicDistance, out shot.Blocked);
+                    rotation = LimitPitch(Quaternion.LookRotation(head + Vector3.down * 0.15f - position, Vector3.up), MaxDownPitch);
                     break;
                 }
             }
+        }
+
+        /// <summary>Hands worth framing: near the player and above the waist (not hanging down, not lost at the floor).</summary>
+        private static bool PlausibleFocus(Vector3 focus, Vector3 head) =>
+            (focus - head).sqrMagnitude < 0.9f * 0.9f && focus.y > head.y - 0.75f;
+
+        /// <summary>Clamp how far the camera looks down, keeping its heading.</summary>
+        private static Quaternion LimitPitch(Quaternion rotation, float maxDown)
+        {
+            var euler = rotation.eulerAngles;
+            var pitch = Mathf.DeltaAngle(0, euler.x); // positive = looking down
+            if (pitch <= maxDown) return rotation;
+            return Quaternion.Euler(maxDown, euler.y, 0);
         }
 
         private static void ApplySmoothing(ShotCamera shot, Vector3 position, Quaternion rotation, float dt)
@@ -327,15 +377,22 @@ namespace AICameraDirector
             shot.Rotation = Quaternion.Slerp(shot.Rotation, rotation, 1f - Mathf.Exp(-rotationRate * dt));
         }
 
-        /// <summary>Keep player-relative cameras on the near side of walls, sails and furniture.</summary>
-        private Vector3 PullIn(Vector3 subject, Vector3 desired)
+        /// <summary>
+        /// Keep player-relative cameras on the near side of walls, sails and furniture. When that pushes the camera closer
+        /// than <paramref name="minDistance"/> to the subject, the shot is <paramref name="blocked"/>: it would only see
+        /// the player's body from a few centimetres away.
+        /// </summary>
+        private Vector3 PullIn(Vector3 subject, Vector3 desired, float minDistance, out bool blocked)
         {
+            blocked = false;
             var direction = desired - subject;
             var distance = direction.magnitude;
             if (distance < 1e-3f) return desired;
-            return Physics.SphereCast(subject, 0.12f, direction / distance, out var hit, distance, m_occlusionMask, QueryTriggerInteraction.Ignore)
-                ? subject + direction / distance * Mathf.Max(0.25f, hit.distance - 0.08f)
-                : desired;
+            if (!Physics.SphereCast(subject, 0.12f, direction / distance, out var hit, distance, m_occlusionMask, QueryTriggerInteraction.Ignore))
+                return desired;
+            var pulled = Mathf.Max(0.25f, hit.distance - 0.08f);
+            blocked = pulled < minDistance;
+            return subject + direction / distance * pulled;
         }
 
         private void Measure(ShotCamera shot, DirectorFrame f, float dt)
@@ -348,25 +405,33 @@ namespace AICameraDirector
                 shot.FocusVisible = f.HasFocus;
                 shot.OccludedSeconds = 0;
                 shot.Framing = 0.7f;
+                shot.Blocked = false;
                 return;
             }
-            shot.SubjectVisible = !Physics.Linecast(shot.Position, head, m_occlusionMask, QueryTriggerInteraction.Ignore);
-            shot.FocusVisible = f.HasFocus && !Physics.Linecast(shot.Position, f.Focus, m_occlusionMask, QueryTriggerInteraction.Ignore);
-            shot.OccludedSeconds = shot.SubjectVisible ? 0 : shot.OccludedSeconds + dt;
 
             // Framing: is the head on screen, roughly in the upper-centre region, and not too tiny?
             var toHead = head - shot.Position;
             var local = Quaternion.Inverse(shot.Rotation) * toHead;
-            if (local.z <= 0.05f) { shot.Framing = 0; return; }
             var tanHalf = Mathf.Tan(shot.Profile.FieldOfView * 0.5f * Mathf.Deg2Rad);
             var aspect = m_programResolution.x / (float)m_programResolution.y;
-            var vx = local.x / (local.z * tanHalf * aspect); // -1..1 across the frame
-            var vy = local.y / (local.z * tanHalf);
+            var inFront = local.z > 0.05f;
+            var vx = inFront ? local.x / (local.z * tanHalf * aspect) : 9f; // -1..1 across the frame
+            var vy = inFront ? local.y / (local.z * tanHalf) : 9f;
+            var onScreen = Mathf.Abs(vx) < 1 && Mathf.Abs(vy) < 1;
+
+            // A camera this close to the head sees the inside of the player's body, whatever the raycasts say.
+            if (shot.Id != ShotId.Wide && toHead.magnitude < 0.4f) shot.Blocked = true;
+
+            // "Can see the player" means the head is in the picture and nothing is in the way.
+            shot.SubjectVisible = onScreen && !shot.Blocked && !Physics.Linecast(shot.Position, head, m_occlusionMask, QueryTriggerInteraction.Ignore);
+            shot.FocusVisible = f.HasFocus && !shot.Blocked && !Physics.Linecast(shot.Position, f.Focus, m_occlusionMask, QueryTriggerInteraction.Ignore);
+            shot.OccludedSeconds = shot.SubjectVisible ? 0 : shot.OccludedSeconds + dt;
+
+            if (!onScreen || shot.Blocked) { shot.Framing = 0; return; }
             var centred = 1f - Mathf.Clamp01(new Vector2(vx, (vy - 0.15f) * 1.3f).magnitude);
-            var onScreen = Mathf.Abs(vx) < 1 && Mathf.Abs(vy) < 1 ? 1f : 0f;
             var size = Mathf.Clamp01(0.4f / (toHead.magnitude * tanHalf)); // ~1 when the head is big in frame
             var sizeScore = Mathf.Clamp01(0.3f + size); // wide shots are allowed a small player
-            shot.Framing = onScreen * (0.7f * centred + 0.3f * sizeScore);
+            shot.Framing = 0.7f * centred + 0.3f * sizeScore;
         }
 
         // ---------------------------------------------------------------- camera creation

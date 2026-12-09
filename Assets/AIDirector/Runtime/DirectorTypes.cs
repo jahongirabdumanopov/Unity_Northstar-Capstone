@@ -89,6 +89,15 @@ namespace AICameraDirector
         /// <summary>Rough size of the play area / vehicle in metres. Wide and cinematic shots scale with it.</summary>
         public float AnchorSize = 4f;
 
+        /// <summary>
+        /// The player is shut inside something small (a diving bell, a cockpit): outside cameras only see its walls or
+        /// empty water, so the director stays on the player's own view (POV) and the close-up.
+        /// </summary>
+        public bool Confined;
+
+        /// <summary>The player teleported this frame. The director shows the player's view (POV) through the jump.</summary>
+        public bool Teleported;
+
         public readonly float[] Signals = new float[DirectorConst.SignalCount];
 
         public float this[Signal s]
@@ -104,6 +113,8 @@ namespace AICameraDirector
             HasFocus = false;
             HasPointOfInterest = false;
             AnchorSize = 4f;
+            Confined = false;
+            Teleported = false;
             Array.Clear(Signals, 0, Signals.Length);
         }
 
